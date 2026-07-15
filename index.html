@@ -1,0 +1,1293 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>MarkMate — Marking Assistant</title>
+<meta name="description" content="Scan, mark, and auto-grade paper exams from your phone.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="theme-color" content="#F7F3EA">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="MarkMate">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  :root{
+    --paper:#F7F3EA;
+    --paper-dim:#EFE9DA;
+    --ink:#22262A;
+    --ink-soft:#5B6167;
+    --red:#B8232B;
+    --red-dark:#8E1B22;
+    --green:#2F6E4F;
+    --line:#DCD3BE;
+    --card:#FFFFFF;
+    --shadow: 0 2px 10px rgba(34,38,42,0.08);
+    --font-display:'Fraunces', serif;
+    --font-body:'Inter', sans-serif;
+    --font-mono:'IBM Plex Mono', monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0; padding:0; height:100%; background:var(--ink); overscroll-behavior:none;}
+  body{
+    font-family:var(--font-body); color:var(--ink);
+    touch-action:manipulation;
+    display:flex; justify-content:center;
+  }
+  #phone{
+    width:100%; max-width:480px; min-height:100vh; background:var(--paper);
+    position:relative; display:flex; flex-direction:column; overflow-x:hidden;
+  }
+  .topbar{
+    display:flex; align-items:center; gap:10px; padding:16px 18px 14px;
+    background:var(--paper); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:20;
+  }
+  .topbar h1{font-family:var(--font-display); font-size:1.28rem; font-weight:600; margin:0; flex:1; letter-spacing:-0.01em;}
+  .iconbtn{
+    width:38px; height:38px; border-radius:10px; border:1px solid var(--line); background:var(--card);
+    display:flex; align-items:center; justify-content:center; cursor:pointer; flex-shrink:0;
+  }
+  .iconbtn:active{transform:scale(0.94);}
+  .iconbtn svg{width:19px; height:19px; stroke:var(--ink);}
+  .brand-mark{
+    font-family:var(--font-display); font-weight:700; font-size:1.05rem; color:var(--red);
+    display:flex; align-items:center; gap:6px;
+  }
+  .brand-mark .tick{color:var(--red);}
+  main{flex:1; padding:16px 18px 100px; overflow-y:auto;}
+  .eyebrow{font-family:var(--font-mono); font-size:0.68rem; letter-spacing:0.09em; text-transform:uppercase; color:var(--ink-soft); margin:0 0 6px;}
+  .card{
+    background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px;
+    box-shadow:var(--shadow); margin-bottom:14px;
+  }
+  .session-card{display:flex; align-items:center; gap:12px; cursor:pointer;}
+  .session-card:active{transform:scale(0.985);}
+  .session-avatar{
+    width:44px; height:44px; border-radius:10px; background:var(--paper-dim); flex-shrink:0;
+    display:flex; align-items:center; justify-content:center; font-family:var(--font-display); font-weight:600; color:var(--red);
+    border:1px solid var(--line);
+  }
+  .session-meta{flex:1; min-width:0;}
+  .session-meta .name{font-weight:600; font-size:1rem; margin:0 0 2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .session-meta .sub{font-size:0.8rem; color:var(--ink-soft); margin:0; font-family:var(--font-mono);}
+  .btn{
+    font-family:var(--font-body); font-weight:600; font-size:0.95rem; border:none; border-radius:12px;
+    padding:14px 18px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;
+    width:100%;
+  }
+  .btn:active{transform:scale(0.98);}
+  .btn-primary{background:var(--red); color:#fff;}
+  .btn-dark{background:var(--ink); color:#fff;}
+  .btn-outline{background:transparent; color:var(--ink); border:1.5px solid var(--line);}
+  .btn-ghost{background:transparent; color:var(--red); font-weight:600;}
+  .btn-sm{padding:9px 14px; font-size:0.85rem; width:auto;}
+  .row{display:flex; gap:10px;}
+  .row > *{flex:1;}
+  .empty{
+    text-align:center; padding:50px 20px; color:var(--ink-soft);
+  }
+  .empty .big{font-family:var(--font-display); font-size:1.3rem; color:var(--ink); margin-bottom:6px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block; font-size:0.78rem; font-family:var(--font-mono); color:var(--ink-soft); margin-bottom:6px; text-transform:uppercase; letter-spacing:0.05em;}
+  .field input, .field select{
+    width:100%; padding:12px 13px; border:1.5px solid var(--line); border-radius:10px; font-size:1rem;
+    font-family:var(--font-body); background:var(--paper); color:var(--ink);
+  }
+  .field input:focus, .field select:focus{outline:none; border-color:var(--red);}
+  .modal-overlay{
+    position:fixed; inset:0; background:rgba(20,20,20,0.5); z-index:100; display:flex; align-items:flex-end;
+  }
+  .modal-sheet{
+    background:var(--paper); width:100%; max-width:480px; margin:0 auto; border-radius:20px 20px 0 0;
+    padding:22px 20px 26px; box-shadow:0 -4px 30px rgba(0,0,0,0.25);
+    animation:slideup 0.22s ease;
+  }
+  @keyframes slideup{from{transform:translateY(30px); opacity:0;} to{transform:translateY(0); opacity:1;}}
+  .modal-sheet h3{font-family:var(--font-display); margin:0 0 16px; font-size:1.15rem;}
+
+  /* paper list rows */
+  .paper-row{display:flex; align-items:center; gap:12px; padding:11px 0; border-bottom:1px solid var(--line);}
+  .paper-row:last-child{border-bottom:none;}
+  .thumb{
+    width:46px; height:60px; border-radius:6px; object-fit:cover; background:var(--paper-dim); border:1px solid var(--line); flex-shrink:0;
+  }
+  .thumb-placeholder{
+    width:46px; height:60px; border-radius:6px; background:var(--paper-dim); border:1px dashed var(--line); flex-shrink:0;
+    display:flex; align-items:center; justify-content:center; color:var(--ink-soft); font-size:0.65rem;
+  }
+  .paper-info{flex:1; min-width:0;}
+  .paper-info .pname{font-weight:600; font-size:0.93rem; margin:0 0 2px;}
+  .paper-info .pstatus{font-size:0.76rem; color:var(--ink-soft); margin:0;}
+  .badge{
+    font-family:var(--font-mono); font-weight:600; font-size:0.82rem; padding:4px 9px; border-radius:8px;
+    background:var(--paper-dim); color:var(--ink); white-space:nowrap;
+  }
+  .badge.done{background:rgba(47,110,79,0.12); color:var(--green);}
+  .badge.pending{background:rgba(184,35,43,0.1); color:var(--red);}
+
+  /* camera */
+  .camera-wrap{position:fixed; inset:0; background:#000; z-index:200; display:flex; flex-direction:column;}
+  .camera-view{flex:1; position:relative; overflow:hidden; display:flex; align-items:center; justify-content:center;}
+  .camera-view video{width:100%; height:100%; object-fit:cover;}
+  .cam-topbar{position:absolute; top:0; left:0; right:0; display:flex; justify-content:space-between; align-items:center; padding:16px; z-index:2;}
+  .cam-round-btn{
+    width:42px; height:42px; border-radius:50%; background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.25);
+    display:flex; align-items:center; justify-content:center; cursor:pointer;
+  }
+  .cam-round-btn svg{width:20px; height:20px; stroke:#fff;}
+  .cam-round-btn.active{background:var(--red); border-color:var(--red);}
+  .cam-guide{position:absolute; inset:8% 6%; border:2px dashed rgba(255,255,255,0.55); border-radius:8px; pointer-events:none;}
+  .cam-hint{position:absolute; bottom:14px; left:0; right:0; text-align:center; color:#fff; font-size:0.8rem; opacity:0.85;}
+  .cam-bottombar{padding:22px 24px 30px; display:flex; align-items:center; justify-content:center; background:#000;}
+  .shutter{
+    width:74px; height:74px; border-radius:50%; background:#fff; border:5px solid rgba(255,255,255,0.35); cursor:pointer;
+  }
+  .shutter:active{transform:scale(0.92);}
+  .cam-stage-label{position:absolute; top:16px; left:50%; transform:translateX(-50%); color:#fff; font-family:var(--font-mono); font-size:0.75rem; letter-spacing:0.08em; text-transform:uppercase; background:rgba(0,0,0,0.4); padding:6px 12px; border-radius:20px;}
+
+  /* crop screen */
+  .crop-wrap{position:fixed; inset:0; background:#111; z-index:200; display:flex; flex-direction:column;}
+  .crop-canvas-holder{flex:1; position:relative; display:flex; align-items:center; justify-content:center; overflow:hidden;}
+  .crop-canvas-holder img{max-width:100%; max-height:100%; display:block; user-select:none; -webkit-user-drag:none;}
+  .crop-svg{position:absolute; touch-action:none;}
+  .crop-handle{fill:var(--red); stroke:#fff; stroke-width:2; cursor:grab;}
+  .crop-actions{padding:16px 20px 26px; background:#111; display:flex; gap:10px;}
+
+  /* preview */
+  .preview-wrap{position:fixed; inset:0; background:#111; z-index:200; display:flex; flex-direction:column;}
+  .preview-img-holder{flex:1; display:flex; align-items:center; justify-content:center; overflow:hidden; padding:14px;}
+  .preview-img-holder img{max-width:100%; max-height:100%; border-radius:6px;}
+  .preview-actions{padding:16px 20px 26px; background:#111; display:flex; flex-direction:column; gap:10px;}
+
+  /* mark prompt */
+  .mark-prompt{text-align:center; padding:40px 10px;}
+  .mark-prompt .icon-circle{
+    width:74px; height:74px; border-radius:50%; background:var(--paper-dim); margin:0 auto 18px;
+    display:flex; align-items:center; justify-content:center; border:1px solid var(--line);
+  }
+  .mark-prompt .icon-circle svg{width:34px; height:34px; stroke:var(--red);}
+  .mark-prompt h2{font-family:var(--font-display); font-size:1.3rem; margin:0 0 8px;}
+  .mark-prompt p{color:var(--ink-soft); font-size:0.9rem; line-height:1.5; margin:0 0 22px;}
+
+  /* extraction loading */
+  .extract-loading{text-align:center; padding:60px 20px;}
+  .spinner{
+    width:44px; height:44px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--red);
+    margin:0 auto 20px; animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+  .extract-loading .msg{font-family:var(--font-display); font-size:1.1rem;}
+  .extract-loading .sub{color:var(--ink-soft); font-size:0.85rem; margin-top:6px;}
+
+  /* review form */
+  .q-row{display:grid; grid-template-columns:1fr 70px 12px 70px 34px; gap:8px; align-items:center; margin-bottom:9px;}
+  .q-row input{
+    padding:9px 8px; border:1.5px solid var(--line); border-radius:8px; font-family:var(--font-mono); font-size:0.9rem;
+    background:var(--paper); text-align:center; width:100%;
+  }
+  .q-row input.qnum{text-align:left; font-family:var(--font-body); font-weight:600;}
+  .q-row .slash{text-align:center; color:var(--ink-soft); font-family:var(--font-mono);}
+  .q-row .rmv{width:30px; height:30px; border-radius:8px; border:1px solid var(--line); background:var(--card); display:flex; align-items:center; justify-content:center; cursor:pointer;}
+  .q-row .rmv svg{width:14px; height:14px; stroke:var(--ink-soft);}
+  .q-head{display:grid; grid-template-columns:1fr 70px 12px 70px 34px; gap:8px; margin-bottom:8px; font-family:var(--font-mono); font-size:0.68rem; text-transform:uppercase; letter-spacing:0.05em; color:var(--ink-soft);}
+  .add-q{display:flex; align-items:center; gap:6px; color:var(--red); font-weight:600; font-size:0.85rem; cursor:pointer; margin:6px 0 18px;}
+  .total-strip{
+    display:flex; align-items:center; justify-content:space-between; background:var(--paper-dim); border-radius:10px;
+    padding:12px 14px; margin:16px 0; border:1px solid var(--line);
+  }
+  .total-strip .lbl{font-family:var(--font-display); font-weight:600;}
+  .total-strip .val{font-family:var(--font-mono); font-weight:600; font-size:1.1rem;}
+
+  /* sheet table */
+  .sheet-scroll{overflow-x:auto; border:1px solid var(--line); border-radius:12px; background:var(--card);}
+  table.sheet{border-collapse:collapse; width:100%; font-size:0.85rem;}
+  table.sheet th, table.sheet td{padding:9px 10px; border-bottom:1px solid var(--line); white-space:nowrap; text-align:center;}
+  table.sheet th{font-family:var(--font-mono); font-size:0.7rem; text-transform:uppercase; letter-spacing:0.04em; color:var(--ink-soft); background:var(--paper-dim); position:sticky; top:0;}
+  table.sheet td.student{text-align:left; font-weight:600; position:sticky; left:0; background:var(--card); min-width:110px;}
+  table.sheet th.student{text-align:left; position:sticky; left:0; z-index:2;}
+  table.sheet input{
+    width:44px; text-align:center; border:1px solid transparent; border-radius:6px; background:transparent;
+    font-family:var(--font-mono); font-size:0.85rem; padding:4px;
+  }
+  table.sheet input:focus{outline:none; border-color:var(--red); background:var(--paper);}
+  .tot-cell{font-family:var(--font-mono); font-weight:700; color:var(--red);}
+
+  .tick-anim{
+    position:fixed; inset:0; z-index:300; display:flex; align-items:center; justify-content:center;
+    background:rgba(20,20,20,0.35); pointer-events:none;
+  }
+  .tick-anim svg{width:120px; height:120px;}
+  .tick-anim path{fill:none; stroke:#B8232B; stroke-width:10; stroke-linecap:round; stroke-linejoin:round;
+    stroke-dasharray:140; stroke-dashoffset:140; animation:draw 0.5s ease forwards;}
+  @keyframes draw{to{stroke-dashoffset:0;}}
+
+  .note{font-size:0.78rem; color:var(--ink-soft); line-height:1.5; margin-top:4px;}
+  .divider{height:1px; background:var(--line); margin:16px 0;}
+  .flex-between{display:flex; align-items:center; justify-content:space-between;}
+</style>
+</head>
+<body>
+<div id="phone">
+  <div id="app"></div>
+</div>
+
+<script>
+/* ============ UTILITIES ============ */
+const uid = () => Math.random().toString(36).slice(2,10) + Date.now().toString(36).slice(-4);
+
+function icon(name){
+  const icons = {
+    back:'<path d="M15 18l-6-6 6-6"/>',
+    plus:'<path d="M12 5v14M5 12h14"/>',
+    camera:'<path d="M3 8a1 1 0 011-1h2l1.5-2h5L14 7h3a1 1 0 011 1v9a1 1 0 01-1 1H4a1 1 0 01-1-1V8z"/><circle cx="12" cy="12.5" r="3.2"/>',
+    flash:'<path d="M11 2L4 13h6l-1 9 8-13h-6l1-7z"/>',
+    flashOff:'<path d="M11 2L4 13h6l-1 9 8-13h-6l1-7z"/><path d="M2 2l20 20" stroke-width="2"/>',
+    check:'<path d="M4 12l5 5L20 6"/>',
+    x:'<path d="M18 6L6 18M6 6l12 12"/>',
+    retake:'<path d="M3 12a9 9 0 1 1 3 6.7"/><path d="M3 16v-4h4"/>',
+    trash:'<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/>',
+    table:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 4v16"/>',
+    download:'<path d="M12 3v12"/><path d="M7 10l5 5 5-5"/><path d="M5 21h14"/>',
+    zip:'<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M12 3v18M9 6h3M9 9h3M9 12h3"/>',
+    edit:'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/>'
+  };
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${icons[name]||''}</svg>`;
+}
+
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+function downloadBlob(blob, filename){
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url), 3000);
+}
+
+function resizeCompress(canvas, maxDim, quality){
+  let {width:w, height:h} = canvas;
+  const scale = Math.min(1, maxDim / Math.max(w,h));
+  const outW = Math.round(w*scale), outH = Math.round(h*scale);
+  const out = document.createElement('canvas');
+  out.width = outW; out.height = outH;
+  out.getContext('2d').drawImage(canvas, 0,0, outW, outH);
+  return out.toDataURL('image/jpeg', quality);
+}
+
+/* ============ STORAGE HELPERS ============ */
+async function storGet(key){
+  try{ const r = await window.storage.get(key, false); return r ? JSON.parse(r.value) : null; }
+  catch(e){ return null; }
+}
+async function storSet(key, value){
+  try{ await window.storage.set(key, JSON.stringify(value), false); return true; }
+  catch(e){ console.error('storage set failed', key, e); return false; }
+}
+async function storDelete(key){
+  try{ await window.storage.delete(key, false); }catch(e){}
+}
+
+async function loadSessions(){ return (await storGet('mm_sessions')) || []; }
+async function saveSessions(list){ return storSet('mm_sessions', list); }
+
+async function loadPaperIndex(sessionId){ return (await storGet('mm_idx_'+sessionId)) || []; }
+async function savePaperIndex(sessionId, ids){ return storSet('mm_idx_'+sessionId, ids); }
+
+async function loadPapersMeta(sessionId){ return (await storGet('mm_meta_'+sessionId)) || []; }
+async function savePapersMeta(sessionId, meta){ return storSet('mm_meta_'+sessionId, meta); }
+
+async function loadPaperFull(sessionId, paperId){ return await storGet('mm_paper_'+sessionId+'_'+paperId); }
+async function savePaperFull(sessionId, paperId, data){ return storSet('mm_paper_'+sessionId+'_'+paperId, data); }
+async function deletePaperFull(sessionId, paperId){ return storDelete('mm_paper_'+sessionId+'_'+paperId); }
+
+/* ============ STATE ============ */
+let state = {
+  screen: 'sessions',
+  sessions: [],
+  sessionId: null,
+  paperIndex: [],
+  papersMeta: [],
+  currentPaper: null,   // full paper object being captured/reviewed
+  captureTarget: null,  // 'unmarked' | 'marked'
+  cropSourceCanvas: null,
+  cropPoints: null,
+  warpedCanvas: null,
+  enhanceOn: false,
+  extractLoading: false,
+  extractError: null,
+  cameraStream: null,
+  cameraTrack: null,
+  torchOn: false,
+  torchSupported: false,
+};
+
+async function init(){
+  state.sessions = await loadSessions();
+  render();
+}
+
+/* ============ MODAL ============ */
+function showModal({title, fields, submitLabel='Continue', onSubmit, allowSkip=false, skipLabel='Skip'}){
+  const overlay = document.createElement('div');
+  overlay.className = 'modal-overlay';
+  overlay.innerHTML = `
+    <div class="modal-sheet">
+      <h3>${escapeHtml(title)}</h3>
+      <form id="modalForm">
+        ${fields.map(f=>`
+          <div class="field">
+            <label>${escapeHtml(f.label)}</label>
+            <input name="${f.key}" type="${f.type||'text'}" placeholder="${escapeHtml(f.placeholder||'')}" autocomplete="off" value="${escapeHtml(f.value||'')}">
+          </div>`).join('')}
+        <div class="row" style="margin-top:6px;">
+          ${allowSkip ? `<button type="button" class="btn btn-outline" id="modalSkip">${escapeHtml(skipLabel)}</button>` : ''}
+          <button type="submit" class="btn btn-primary">${escapeHtml(submitLabel)}</button>
+        </div>
+      </form>
+    </div>`;
+  document.body.appendChild(overlay);
+  const form = overlay.querySelector('#modalForm');
+  const firstInput = form.querySelector('input');
+  if(firstInput) setTimeout(()=>firstInput.focus(), 50);
+  form.addEventListener('submit', (e)=>{
+    e.preventDefault();
+    const data = {};
+    fields.forEach(f=>{ data[f.key] = form.elements[f.key].value.trim(); });
+    overlay.remove();
+    onSubmit(data);
+  });
+  const skipBtn = overlay.querySelector('#modalSkip');
+  if(skipBtn) skipBtn.addEventListener('click', ()=>{ overlay.remove(); onSubmit(null); });
+  overlay.addEventListener('click', (e)=>{ if(e.target===overlay){ overlay.remove(); } });
+}
+
+/* ============ RENDER DISPATCH ============ */
+function render(){
+  const app = document.getElementById('app');
+  if(state.screen === 'sessions') app.innerHTML = renderSessionsScreen();
+  else if(state.screen === 'sessionDetail') app.innerHTML = renderSessionDetail();
+  else if(state.screen === 'markPrompt') app.innerHTML = renderMarkPrompt();
+  else if(state.screen === 'extract') app.innerHTML = renderExtractScreen();
+  else if(state.screen === 'review') app.innerHTML = renderReviewScreen();
+  else if(state.screen === 'sheet') app.innerHTML = renderSheetScreen();
+  attachDynamicHandlers();
+}
+
+/* ============ SESSIONS SCREEN ============ */
+function renderSessionsScreen(){
+  const sessions = state.sessions;
+  return `
+    <div class="topbar">
+      <div class="brand-mark">${icon('check')} MarkMate</div>
+    </div>
+    <main>
+      <p class="eyebrow">Marking sessions</p>
+      ${sessions.length === 0 ? `
+        <div class="empty">
+          <div class="big">No sessions yet</div>
+          <p>Start a session for a class or exam batch, then scan papers one by one.</p>
+        </div>` : sessions.map(s=>`
+        <div class="session-card card" onclick="openSession('${s.id}')">
+          <div class="session-avatar">${escapeHtml((s.name||'?').slice(0,2).toUpperCase())}</div>
+          <div class="session-meta">
+            <p class="name">${escapeHtml(s.name)}</p>
+            <p class="sub">${s.paperCount||0} paper${(s.paperCount||0)===1?'':'s'} · ${new Date(s.createdAt).toLocaleDateString()}</p>
+          </div>
+          <div class="iconbtn" onclick="event.stopPropagation(); deleteSessionConfirm('${s.id}')">${icon('trash')}</div>
+        </div>`).join('')}
+      <button class="btn btn-primary" style="margin-top:10px;" onclick="newSessionModal()">${icon('plus')} New Session</button>
+    </main>`;
+}
+
+function newSessionModal(){
+  showModal({
+    title:'New marking session',
+    fields:[{key:'name', label:'Session name', placeholder:'e.g. Year 10 — Maths Test 3'}],
+    submitLabel:'Create session',
+    onSubmit: async (data)=>{
+      if(!data || !data.name) return;
+      const s = { id: uid(), name: data.name, createdAt: Date.now(), paperCount:0 };
+      state.sessions.unshift(s);
+      await saveSessions(state.sessions);
+      openSession(s.id);
+    }
+  });
+}
+
+async function deleteSessionConfirm(id){
+  if(!confirm('Delete this session and all its papers? This cannot be undone.')) return;
+  const ids = await loadPaperIndex(id);
+  for(const pid of ids){ await deletePaperFull(id, pid); }
+  await storDelete('mm_idx_'+id);
+  await storDelete('mm_meta_'+id);
+  state.sessions = state.sessions.filter(s=>s.id!==id);
+  await saveSessions(state.sessions);
+  render();
+}
+
+async function openSession(id){
+  state.sessionId = id;
+  state.paperIndex = await loadPaperIndex(id);
+  state.papersMeta = await loadPapersMeta(id);
+  state.screen = 'sessionDetail';
+  render();
+}
+
+/* ============ SESSION DETAIL ============ */
+function renderSessionDetail(){
+  const session = state.sessions.find(s=>s.id===state.sessionId);
+  const meta = state.papersMeta;
+  return `
+    <div class="topbar">
+      <div class="iconbtn" onclick="goSessions()">${icon('back')}</div>
+      <h1>${escapeHtml(session ? session.name : 'Session')}</h1>
+      <div class="iconbtn" onclick="openSheet()">${icon('table')}</div>
+    </div>
+    <main>
+      <p class="eyebrow">Papers scanned</p>
+      <div class="card">
+        ${meta.length === 0 ? `
+          <div class="empty" style="padding:26px 6px;">
+            <div class="big">No papers yet</div>
+            <p>Tap below to scan the first paper — unmarked, then marked.</p>
+          </div>` : meta.map((p,i)=>`
+          <div class="paper-row">
+            <div class="thumb-placeholder">#${i+1}</div>
+            <div class="paper-info">
+              <p class="pname">${escapeHtml(p.studentName || ('Paper ' + (i+1)))}</p>
+              <p class="pstatus">${p.confirmed ? 'Marks confirmed' : (p.hasMarked ? 'Awaiting review' : 'Not yet marked')}</p>
+            </div>
+            ${p.confirmed && p.marks && p.marks.total ? `<span class="badge done">${p.marks.total.awarded ?? '—'}${p.marks.total.outOf?('/'+p.marks.total.outOf):''}</span>` : `<span class="badge pending" onclick="resumePaper('${p.id}')">Continue</span>`}
+          </div>`).join('')}
+      </div>
+      <button class="btn btn-primary" onclick="startNewPaper()">${icon('plus')} Add Paper</button>
+      <div class="row" style="margin-top:10px;">
+        <button class="btn btn-outline" onclick="openSheet()">${icon('table')} Spreadsheet</button>
+      </div>
+      <p class="note">Each paper: capture the clean copy first, mark it on paper, then capture the marked copy — MarkMate reads the marks automatically.</p>
+    </main>`;
+}
+
+function goSessions(){ state.screen='sessions'; render(); }
+
+function startNewPaper(){
+  showModal({
+    title:'Student name (optional)',
+    fields:[{key:'name', label:'Student name', placeholder:'e.g. Aisha Khan'}],
+    submitLabel:'Start scanning',
+    allowSkip:true, skipLabel:'Skip',
+    onSubmit: (data)=>{
+      state.currentPaper = { id: uid(), studentName: data ? data.name : '', unmarkedImg:null, markedImg:null, marks:null, confirmed:false, createdAt: Date.now() };
+      state.captureTarget = 'unmarked';
+      openCamera();
+    }
+  });
+}
+
+async function resumePaper(paperId){
+  const full = await loadPaperFull(state.sessionId, paperId);
+  if(!full) return;
+  state.currentPaper = full;
+  if(!full.markedImg){
+    state.captureTarget = 'marked';
+    state.screen = 'markPrompt';
+    render();
+  } else if(!full.confirmed){
+    runExtraction();
+  }
+}
+
+/* ============ CAMERA ============ */
+function openCamera(){
+  const wrap = document.createElement('div');
+  wrap.className = 'camera-wrap';
+  wrap.id = 'cameraWrap';
+  wrap.innerHTML = `
+    <div class="camera-view">
+      <video id="camVideo" autoplay playsinline muted></video>
+      <div class="cam-guide"></div>
+      <div class="cam-stage-label">${state.captureTarget === 'unmarked' ? 'Unmarked copy' : 'Marked copy'}</div>
+      <div class="cam-topbar">
+        <div class="cam-round-btn" onclick="closeCamera()">${icon('x')}</div>
+        <div class="cam-round-btn" id="torchBtn" style="display:none;" onclick="toggleTorch()">${icon('flash')}</div>
+      </div>
+      <div class="cam-hint">Fill the frame with the page, avoid shadows</div>
+    </div>
+    <div class="cam-bottombar">
+      <div class="shutter" onclick="captureFrame()"></div>
+    </div>`;
+  document.body.appendChild(wrap);
+  startCameraStream();
+}
+
+async function startCameraStream(){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: 'environment' }, width:{ideal:1920}, height:{ideal:1080} },
+      audio: false
+    });
+    state.cameraStream = stream;
+    const track = stream.getVideoTracks()[0];
+    state.cameraTrack = track;
+    const video = document.getElementById('camVideo');
+    if(video) video.srcObject = stream;
+    const caps = track.getCapabilities ? track.getCapabilities() : {};
+    state.torchSupported = !!(caps && caps.torch);
+    const torchBtn = document.getElementById('torchBtn');
+    if(torchBtn) torchBtn.style.display = state.torchSupported ? 'flex' : 'none';
+  }catch(err){
+    alert('Could not access the camera: ' + (err.message || err) + '\\nCheck camera permission for this site.');
+    closeCamera();
+  }
+}
+
+async function toggleTorch(){
+  if(!state.cameraTrack || !state.torchSupported) return;
+  try{
+    state.torchOn = !state.torchOn;
+    await state.cameraTrack.applyConstraints({ advanced: [{ torch: state.torchOn }] });
+    const btn = document.getElementById('torchBtn');
+    if(btn) btn.classList.toggle('active', state.torchOn);
+  }catch(e){ console.warn('torch toggle failed', e); }
+}
+
+function stopCameraStream(){
+  if(state.cameraStream){
+    state.cameraStream.getTracks().forEach(t=>t.stop());
+    state.cameraStream = null; state.cameraTrack = null; state.torchOn = false;
+  }
+}
+
+function closeCamera(){
+  stopCameraStream();
+  const wrap = document.getElementById('cameraWrap');
+  if(wrap) wrap.remove();
+  if(!state.currentPaper){ } // no-op, stays on current screen
+}
+
+function captureFrame(){
+  const video = document.getElementById('camVideo');
+  if(!video || !video.videoWidth) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0,0);
+  state.cropSourceCanvas = canvas;
+  stopCameraStream();
+  const wrap = document.getElementById('cameraWrap');
+  if(wrap) wrap.remove();
+  openCropScreen();
+}
+
+/* ============ AUTO EDGE DETECTION ============ */
+/* Lightweight in-browser document-edge detector: downsizes the photo, separates the
+   (usually brighter) page from the background with an Otsu threshold, keeps the largest
+   connected blob, then reads off its four extreme corners. Falls back to an inset
+   rectangle if nothing confident is found, and the corners stay fully drag-adjustable. */
+function otsuThreshold(gray, n){
+  const hist = new Array(256).fill(0);
+  for(let i=0;i<n;i++) hist[gray[i]]++;
+  let sum = 0; for(let t=0;t<256;t++) sum += t*hist[t];
+  let sumB=0, wB=0, wF=0, varMax=-1, threshold=127;
+  for(let t=0;t<256;t++){
+    wB += hist[t]; if(wB===0) continue;
+    wF = n - wB; if(wF===0) break;
+    sumB += t*hist[t];
+    const mB = sumB/wB, mF = (sum-sumB)/wF;
+    const between = wB*wF*(mB-mF)*(mB-mF);
+    if(between > varMax){ varMax = between; threshold = t; }
+  }
+  return threshold;
+}
+
+function autoDetectQuad(sourceCanvas){
+  try{
+    const workW = 400;
+    const scale = workW / sourceCanvas.width;
+    const workH = Math.round(sourceCanvas.height * scale);
+    const work = document.createElement('canvas');
+    work.width = workW; work.height = workH;
+    const ctx = work.getContext('2d');
+    ctx.drawImage(sourceCanvas, 0, 0, workW, workH);
+    const imgData = ctx.getImageData(0,0,workW,workH);
+    const n = workW*workH;
+    const gray = new Uint8ClampedArray(n);
+    for(let i=0;i<n;i++){
+      const d = imgData.data;
+      gray[i] = 0.299*d[i*4] + 0.587*d[i*4+1] + 0.114*d[i*4+2];
+    }
+    const thresh = otsuThreshold(gray, n);
+    const mask = new Uint8Array(n);
+    for(let i=0;i<n;i++) mask[i] = gray[i] > thresh ? 1 : 0;
+
+    // Flood-fill to find the largest connected bright blob (4-connectivity, iterative stack).
+    const visited = new Uint8Array(n);
+    let best = null, bestCount = 0;
+    const stack = new Int32Array(n);
+    for(let start=0; start<n; start++){
+      if(mask[start]!==1 || visited[start]) continue;
+      let sp = 0; stack[sp++] = start; visited[start]=1;
+      let count=0, minSum=Infinity,maxSum=-Infinity,minDiff=Infinity,maxDiff=-Infinity;
+      let pMinSum,pMaxSum,pMinDiff,pMaxDiff;
+      while(sp>0){
+        const idx = stack[--sp];
+        count++;
+        const x = idx % workW, y = (idx / workW) | 0;
+        const s = x+y, df = x-y;
+        if(s<minSum){minSum=s; pMinSum=[x,y];}
+        if(s>maxSum){maxSum=s; pMaxSum=[x,y];}
+        if(df<minDiff){minDiff=df; pMinDiff=[x,y];}
+        if(df>maxDiff){maxDiff=df; pMaxDiff=[x,y];}
+        const nbrs = [idx-1, idx+1, idx-workW, idx+workW];
+        for(const nb of nbrs){
+          if(nb<0 || nb>=n) continue;
+          if(nb%workW===0 && idx%workW===workW-1) continue;
+          if(idx%workW===0 && nb%workW===workW-1) continue;
+          if(mask[nb]===1 && !visited[nb]){ visited[nb]=1; stack[sp++]=nb; }
+        }
+      }
+      if(count > bestCount){
+        bestCount = count;
+        best = { pMinSum, pMaxSum, pMinDiff, pMaxDiff };
+      }
+    }
+    if(!best) return null;
+    const areaFrac = bestCount / n;
+    if(areaFrac < 0.12 || areaFrac > 0.97) return null; // not confident this is the page
+
+    const inv = 1/scale;
+    const toFull = (p)=>({ x: p[0]*inv, y: p[1]*inv });
+    // pMinSum≈top-left, pMaxDiff≈top-right, pMaxSum≈bottom-right, pMinDiff≈bottom-left
+    return [ toFull(best.pMinSum), toFull(best.pMaxDiff), toFull(best.pMaxSum), toFull(best.pMinDiff) ];
+  }catch(e){
+    console.warn('auto-detect failed', e);
+    return null;
+  }
+}
+
+function insetDefaultQuad(canvas){
+  const w = canvas.width, h = canvas.height;
+  return [
+    {x: w*0.06, y: h*0.06}, {x: w*0.94, y: h*0.06},
+    {x: w*0.94, y: h*0.94}, {x: w*0.06, y: h*0.94}
+  ];
+}
+
+/* ============ CROP SCREEN ============ */
+function openCropScreen(){
+  const canvas = state.cropSourceCanvas;
+  state.cropPoints = autoDetectQuad(canvas) || insetDefaultQuad(canvas);
+  const wrap = document.createElement('div');
+  wrap.className = 'crop-wrap';
+  wrap.id = 'cropWrap';
+  wrap.innerHTML = `
+    <div class="cam-topbar" style="position:relative;">
+      <div class="iconbtn" style="background:rgba(255,255,255,0.12); border-color:rgba(255,255,255,0.3);" onclick="cancelCrop()">${icon('x')}</div>
+      <div style="flex:1; text-align:center; color:#fff; font-family:var(--font-mono); font-size:0.78rem; letter-spacing:0.05em; text-transform:uppercase;">Fine-tune the edges</div>
+      <div class="iconbtn" style="background:rgba(255,255,255,0.12); border-color:rgba(255,255,255,0.3);" onclick="rerunAutoDetect()" title="Re-detect edges">${icon('retake')}</div>
+    </div>
+    <div class="crop-canvas-holder" id="cropHolder">
+      <img id="cropImg" src="${canvas.toDataURL('image/jpeg',0.85)}">
+      <svg class="crop-svg" id="cropSvg"></svg>
+    </div>
+    <div class="crop-actions">
+      <button class="btn btn-outline" style="color:#fff; border-color:rgba(255,255,255,0.3);" onclick="cancelCrop()">${icon('retake')} Retake photo</button>
+      <button class="btn btn-primary" onclick="confirmCrop()">${icon('check')} Use scan</button>
+    </div>`;
+  document.body.appendChild(wrap);
+  setTimeout(setupCropOverlay, 30);
+}
+
+function rerunAutoDetect(){
+  const canvas = state.cropSourceCanvas;
+  state.cropPoints = autoDetectQuad(canvas) || insetDefaultQuad(canvas);
+  setupCropOverlay();
+}
+
+
+
+function setupCropOverlay(){
+  const img = document.getElementById('cropImg');
+  const svg = document.getElementById('cropSvg');
+  const holder = document.getElementById('cropHolder');
+  if(!img || !svg) return;
+
+  function positionSvg(){
+    const rect = img.getBoundingClientRect();
+    const holderRect = holder.getBoundingClientRect();
+    svg.style.left = (rect.left - holderRect.left) + 'px';
+    svg.style.top = (rect.top - holderRect.top) + 'px';
+    svg.style.width = rect.width + 'px';
+    svg.style.height = rect.height + 'px';
+    svg.setAttribute('viewBox', `0 0 ${state.cropSourceCanvas.width} ${state.cropSourceCanvas.height}`);
+    drawCropSvg();
+  }
+  function drawCropSvg(){
+    const pts = state.cropPoints;
+    const poly = pts.map(p=>`${p.x},${p.y}`).join(' ');
+    svg.innerHTML = `
+      <polygon points="${poly}" fill="rgba(184,35,43,0.18)" stroke="#B8232B" stroke-width="6"/>
+      ${pts.map((p,i)=>`<circle class="crop-handle" data-i="${i}" cx="${p.x}" cy="${p.y}" r="22"/>`).join('')}
+    `;
+    svg.querySelectorAll('.crop-handle').forEach(h=>{
+      h.addEventListener('pointerdown', onHandleDown);
+    });
+  }
+  let dragIdx = null;
+  function onHandleDown(e){
+    e.preventDefault();
+    dragIdx = parseInt(e.target.getAttribute('data-i'));
+    window.addEventListener('pointermove', onHandleMove);
+    window.addEventListener('pointerup', onHandleUp);
+  }
+  function onHandleMove(e){
+    if(dragIdx===null) return;
+    const rect = img.getBoundingClientRect();
+    const scaleX = state.cropSourceCanvas.width / rect.width;
+    const scaleY = state.cropSourceCanvas.height / rect.height;
+    let x = (e.clientX - rect.left) * scaleX;
+    let y = (e.clientY - rect.top) * scaleY;
+    x = Math.max(0, Math.min(state.cropSourceCanvas.width, x));
+    y = Math.max(0, Math.min(state.cropSourceCanvas.height, y));
+    state.cropPoints[dragIdx] = {x,y};
+    drawCropSvg();
+  }
+  function onHandleUp(){
+    dragIdx = null;
+    window.removeEventListener('pointermove', onHandleMove);
+    window.removeEventListener('pointerup', onHandleUp);
+  }
+  positionSvg();
+  window.addEventListener('resize', positionSvg, {once:true});
+}
+
+function cancelCrop(){
+  const wrap = document.getElementById('cropWrap');
+  if(wrap) wrap.remove();
+  state.cropSourceCanvas = null;
+  openCamera();
+}
+
+/* Square-to-quad perspective warp (Heckbert projective mapping) */
+function computeWarp(sourceCanvas, quad, outW, outH){
+  const [p0,p1,p2,p3] = quad; // TL, TR, BR, BL
+  const dx1 = p1.x - p2.x, dx2 = p3.x - p2.x, dx3 = p0.x - p1.x + p2.x - p3.x;
+  const dy1 = p1.y - p2.y, dy2 = p3.y - p2.y, dy3 = p0.y - p1.y + p2.y - p3.y;
+  let a13=0, a23=0;
+  const den = dx1*dy2 - dx2*dy1;
+  if(Math.abs(dx3) > 1e-9 || Math.abs(dy3) > 1e-9){
+    a13 = (dx3*dy2 - dx2*dy3) / den;
+    a23 = (dx1*dy3 - dx3*dy1) / den;
+  }
+  const a11 = p1.x - p0.x + a13*p1.x;
+  const a21 = p3.x - p0.x + a23*p3.x;
+  const a31 = p0.x;
+  const a12 = p1.y - p0.y + a13*p1.y;
+  const a22 = p3.y - p0.y + a23*p3.y;
+  const a32 = p0.y;
+
+  const srcCtx = sourceCanvas.getContext('2d');
+  const srcData = srcCtx.getImageData(0,0, sourceCanvas.width, sourceCanvas.height);
+  const sW = sourceCanvas.width, sH = sourceCanvas.height;
+
+  const out = document.createElement('canvas');
+  out.width = outW; out.height = outH;
+  const outCtx = out.getContext('2d');
+  const outData = outCtx.createImageData(outW, outH);
+
+  for(let py=0; py<outH; py++){
+    const v = py / outH;
+    for(let px=0; px<outW; px++){
+      const u = px / outW;
+      const denom = a13*u + a23*v + 1;
+      const sx = (a11*u + a21*v + a31) / denom;
+      const sy = (a12*u + a22*v + a32) / denom;
+      const ix = Math.round(sx), iy = Math.round(sy);
+      const outIdx = (py*outW + px) * 4;
+      if(ix>=0 && ix<sW && iy>=0 && iy<sH){
+        const srcIdx = (iy*sW + ix) * 4;
+        outData.data[outIdx] = srcData.data[srcIdx];
+        outData.data[outIdx+1] = srcData.data[srcIdx+1];
+        outData.data[outIdx+2] = srcData.data[srcIdx+2];
+        outData.data[outIdx+3] = 255;
+      } else {
+        outData.data[outIdx]=247; outData.data[outIdx+1]=243; outData.data[outIdx+2]=234; outData.data[outIdx+3]=255;
+      }
+    }
+  }
+  outCtx.putImageData(outData, 0, 0);
+  return out;
+}
+
+function confirmCrop(){
+  const pts = state.cropPoints;
+  const topW = Math.hypot(pts[1].x-pts[0].x, pts[1].y-pts[0].y);
+  const botW = Math.hypot(pts[2].x-pts[3].x, pts[2].y-pts[3].y);
+  const leftH = Math.hypot(pts[3].x-pts[0].x, pts[3].y-pts[0].y);
+  const rightH = Math.hypot(pts[2].x-pts[1].x, pts[2].y-pts[1].y);
+  let outW = Math.round(Math.max(topW, botW));
+  let outH = Math.round(Math.max(leftH, rightH));
+  const maxDim = 1500;
+  const scale = Math.min(1, maxDim / Math.max(outW, outH));
+  outW = Math.max(50, Math.round(outW*scale));
+  outH = Math.max(50, Math.round(outH*scale));
+
+  const warped = computeWarp(state.cropSourceCanvas, pts, outW, outH);
+  state.warpedCanvas = warped;
+  state.enhanceOn = false;
+  const wrap = document.getElementById('cropWrap');
+  if(wrap) wrap.remove();
+  openPreviewScreen();
+}
+
+/* ============ PREVIEW SCREEN ============ */
+function getPreviewDataURL(){
+  let canvas = state.warpedCanvas;
+  if(state.enhanceOn){
+    const c2 = document.createElement('canvas');
+    c2.width = canvas.width; c2.height = canvas.height;
+    const ctx = c2.getContext('2d');
+    ctx.drawImage(canvas, 0, 0);
+    const imgData = ctx.getImageData(0,0,c2.width,c2.height);
+    const d = imgData.data;
+    const contrast = 1.35;
+    for(let i=0;i<d.length;i+=4){
+      const gray = 0.299*d[i] + 0.587*d[i+1] + 0.114*d[i+2];
+      let v = (gray - 128) * contrast + 128 + 12;
+      v = Math.max(0, Math.min(255, v));
+      d[i]=v; d[i+1]=v; d[i+2]=v;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    canvas = c2;
+  }
+  return resizeCompress(canvas, 1500, 0.75);
+}
+
+function openPreviewScreen(){
+  const wrap = document.createElement('div');
+  wrap.className = 'preview-wrap';
+  wrap.id = 'previewWrap';
+  wrap.innerHTML = `
+    <div class="cam-topbar" style="position:relative;">
+      <div style="width:42px;"></div>
+      <div style="flex:1; text-align:center; color:#fff; font-family:var(--font-mono); font-size:0.78rem; letter-spacing:0.05em; text-transform:uppercase;">${state.captureTarget === 'unmarked' ? 'Unmarked copy' : 'Marked copy'}</div>
+      <div style="width:42px;"></div>
+    </div>
+    <div class="preview-img-holder"><img id="previewImg" src="${getPreviewDataURL()}"></div>
+    <div class="preview-actions">
+      <button class="btn btn-outline" style="color:#fff; border-color:rgba(255,255,255,0.3);" id="enhanceBtn" onclick="toggleEnhance()">Enhance contrast: ${state.enhanceOn ? 'On' : 'Off'}</button>
+      <div class="row">
+        <button class="btn btn-outline" style="color:#fff; border-color:rgba(255,255,255,0.3);" onclick="retakeFromPreview()">${icon('retake')} Retake</button>
+        <button class="btn btn-primary" onclick="usePhoto()">${icon('check')} Use photo</button>
+      </div>
+    </div>`;
+  document.body.appendChild(wrap);
+}
+
+function toggleEnhance(){
+  state.enhanceOn = !state.enhanceOn;
+  const img = document.getElementById('previewImg');
+  if(img) img.src = getPreviewDataURL();
+  const btn = document.getElementById('enhanceBtn');
+  if(btn) btn.textContent = 'Enhance contrast: ' + (state.enhanceOn ? 'On' : 'Off');
+}
+
+function retakeFromPreview(){
+  const wrap = document.getElementById('previewWrap');
+  if(wrap) wrap.remove();
+  state.warpedCanvas = null;
+  openCamera();
+}
+
+async function usePhoto(){
+  const dataURL = getPreviewDataURL();
+  const wrap = document.getElementById('previewWrap');
+  if(wrap) wrap.remove();
+
+  if(state.captureTarget === 'unmarked'){
+    state.currentPaper.unmarkedImg = dataURL;
+    await savePaperFull(state.sessionId, state.currentPaper.id, state.currentPaper);
+    await ensurePaperInIndexAndMeta();
+    state.screen = 'markPrompt';
+    render();
+  } else {
+    state.currentPaper.markedImg = dataURL;
+    await savePaperFull(state.sessionId, state.currentPaper.id, state.currentPaper);
+    await updatePaperMeta({ hasMarked:true });
+    runExtraction();
+  }
+}
+
+async function ensurePaperInIndexAndMeta(){
+  if(!state.paperIndex.includes(state.currentPaper.id)){
+    state.paperIndex.push(state.currentPaper.id);
+    await savePaperIndex(state.sessionId, state.paperIndex);
+    state.papersMeta.push({ id: state.currentPaper.id, studentName: state.currentPaper.studentName, marks:null, confirmed:false, hasMarked:false });
+    await savePapersMeta(state.sessionId, state.papersMeta);
+    const session = state.sessions.find(s=>s.id===state.sessionId);
+    if(session){ session.paperCount = state.paperIndex.length; await saveSessions(state.sessions); }
+  }
+}
+
+async function updatePaperMeta(patch){
+  const m = state.papersMeta.find(p=>p.id===state.currentPaper.id);
+  if(m) Object.assign(m, patch);
+  await savePapersMeta(state.sessionId, state.papersMeta);
+}
+
+/* ============ MARK PROMPT ============ */
+function renderMarkPrompt(){
+  return `
+    <div class="topbar">
+      <div class="iconbtn" onclick="backToSessionDetail()">${icon('back')}</div>
+      <h1>Now mark it</h1>
+    </div>
+    <main>
+      <div class="mark-prompt">
+        <div class="icon-circle">${icon('edit')}</div>
+        <h2>Grab your red pen</h2>
+        <p>Mark this paper as usual. Once you're done, capture a photo of the marked page and MarkMate will read off the scores.</p>
+        <button class="btn btn-primary" onclick="startMarkedCapture()">${icon('camera')} Capture marked copy</button>
+      </div>
+    </main>`;
+}
+
+function backToSessionDetail(){
+  state.screen = 'sessionDetail';
+  render();
+}
+
+function startMarkedCapture(){
+  state.captureTarget = 'marked';
+  openCamera();
+}
+
+/* ============ EXTRACTION ============ */
+async function runExtraction(){
+  state.screen = 'extract';
+  state.extractLoading = true;
+  state.extractError = null;
+  render();
+
+  try{
+    const base64 = state.currentPaper.markedImg.split(',')[1];
+
+    const resp = await fetch('/.netlify/functions/extract-marks', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({ imageBase64: base64 })
+    });
+    const data = await resp.json();
+    if(!resp.ok){
+      throw new Error((data && data.error && (data.error.message || data.error)) || 'Extraction request failed');
+    }
+    const textBlock = (data.content || []).find(b=>b.type==='text');
+    let raw = textBlock ? textBlock.text : '';
+    raw = raw.replace(/```json|```/g,'').trim();
+    let parsed = null;
+    try{ parsed = JSON.parse(raw); }catch(e){ parsed = null; }
+
+    if(!parsed){
+      state.extractError = 'Could not automatically read the marks. You can enter them manually below.';
+      parsed = { studentName:null, questions:[], total:{awarded:null, outOf:null} };
+    }
+    if(!Array.isArray(parsed.questions)) parsed.questions = [];
+    if(!parsed.total) parsed.total = {awarded:null, outOf:null};
+
+    if(!state.currentPaper.studentName && parsed.studentName){
+      state.currentPaper.studentName = parsed.studentName;
+    }
+    state.currentPaper.marks = parsed;
+    await savePaperFull(state.sessionId, state.currentPaper.id, state.currentPaper);
+    await updatePaperMeta({ studentName: state.currentPaper.studentName, marks: parsed, hasMarked:true });
+  }catch(err){
+    state.extractError = 'Something went wrong reading the marks (' + (err.message||err) + '). Enter them manually below.';
+    if(!state.currentPaper.marks) state.currentPaper.marks = { studentName:null, questions:[], total:{awarded:null, outOf:null} };
+  }
+
+  state.extractLoading = false;
+  state.screen = 'review';
+  render();
+}
+
+function renderExtractScreen(){
+  return `
+    <div class="topbar"><h1>Reading marks…</h1></div>
+    <main>
+      <div class="extract-loading">
+        <div class="spinner"></div>
+        <div class="msg">Scanning the marked page</div>
+        <div class="sub">MarkMate is finding each question's score…</div>
+      </div>
+    </main>`;
+}
+
+/* ============ REVIEW SCREEN ============ */
+function renderReviewScreen(){
+  const p = state.currentPaper;
+  const m = p.marks || { studentName:null, questions:[], total:{awarded:null,outOf:null} };
+  return `
+    <div class="topbar">
+      <div class="iconbtn" onclick="backToSessionDetail()">${icon('back')}</div>
+      <h1>Review marks</h1>
+    </div>
+    <main>
+      ${state.extractError ? `<div class="card" style="border-color:var(--red); color:var(--red-dark); font-size:0.85rem;">${escapeHtml(state.extractError)}</div>` : ''}
+      <div class="field">
+        <label>Student name</label>
+        <input id="reviewStudentName" type="text" value="${escapeHtml(p.studentName||'')}" placeholder="Student name">
+      </div>
+      <div class="q-head">
+        <span>Question</span><span>Awarded</span><span></span><span>Out of</span><span></span>
+      </div>
+      <div id="qRowsHolder">
+        ${m.questions.map((q,i)=>renderQRow(q,i)).join('')}
+      </div>
+      <div class="add-q" onclick="addQRow()">${icon('plus')} Add question</div>
+      <div class="total-strip">
+        <span class="lbl">Total</span>
+        <span class="val">
+          <input id="totalAwarded" type="number" step="any" value="${m.total.awarded ?? ''}" style="width:56px; text-align:right; border:1px solid var(--line); border-radius:6px; font-family:var(--font-mono); padding:4px;">
+          /
+          <input id="totalOutOf" type="number" step="any" value="${m.total.outOf ?? ''}" style="width:56px; border:1px solid var(--line); border-radius:6px; font-family:var(--font-mono); padding:4px;">
+        </span>
+      </div>
+      <button class="btn btn-ghost btn-sm" onclick="autoSumTotal()" style="margin-bottom:14px;">Sum question marks into total</button>
+      <button class="btn btn-primary" onclick="confirmMarks()">${icon('check')} Confirm & save to sheet</button>
+    </main>`;
+}
+
+function renderQRow(q, i){
+  return `
+    <div class="q-row" data-i="${i}">
+      <input class="qnum" type="text" value="${escapeHtml(q.number||'')}" placeholder="Q${i+1}" data-field="number" data-i="${i}">
+      <input type="number" step="any" value="${q.awarded ?? ''}" placeholder="—" data-field="awarded" data-i="${i}">
+      <span class="slash">/</span>
+      <input type="number" step="any" value="${q.outOf ?? ''}" placeholder="—" data-field="outOf" data-i="${i}">
+      <div class="rmv" onclick="removeQRow(${i})">${icon('x')}</div>
+    </div>`;
+}
+
+function syncQuestionsFromDOM(){
+  const rows = document.querySelectorAll('#qRowsHolder .q-row');
+  const questions = [];
+  rows.forEach(row=>{
+    const number = row.querySelector('[data-field="number"]').value.trim();
+    const awardedRaw = row.querySelector('[data-field="awarded"]').value;
+    const outOfRaw = row.querySelector('[data-field="outOf"]').value;
+    questions.push({
+      number: number,
+      awarded: awardedRaw === '' ? null : parseFloat(awardedRaw),
+      outOf: outOfRaw === '' ? null : parseFloat(outOfRaw)
+    });
+  });
+  state.currentPaper.marks.questions = questions;
+}
+
+function addQRow(){
+  syncQuestionsFromDOM();
+  state.currentPaper.marks.questions.push({ number:'', awarded:null, outOf:null });
+  render();
+}
+function removeQRow(i){
+  syncQuestionsFromDOM();
+  state.currentPaper.marks.questions.splice(i,1);
+  render();
+}
+function autoSumTotal(){
+  syncQuestionsFromDOM();
+  const qs = state.currentPaper.marks.questions;
+  const awardedSum = qs.reduce((a,q)=> a + (typeof q.awarded==='number' ? q.awarded : 0), 0);
+  const outOfSum = qs.reduce((a,q)=> a + (typeof q.outOf==='number' ? q.outOf : 0), 0);
+  document.getElementById('totalAwarded').value = awardedSum;
+  document.getElementById('totalOutOf').value = outOfSum || '';
+}
+
+async function confirmMarks(){
+  syncQuestionsFromDOM();
+  const p = state.currentPaper;
+  p.studentName = document.getElementById('reviewStudentName').value.trim();
+  const ta = document.getElementById('totalAwarded').value;
+  const to = document.getElementById('totalOutOf').value;
+  p.marks.total = { awarded: ta==='' ? null : parseFloat(ta), outOf: to==='' ? null : parseFloat(to) };
+  p.confirmed = true;
+  await savePaperFull(state.sessionId, p.id, p);
+  await updatePaperMeta({ studentName:p.studentName, marks:p.marks, confirmed:true, hasMarked:true });
+  showTickAnim(()=>{ backToSessionDetail(); });
+}
+
+function showTickAnim(cb){
+  const el = document.createElement('div');
+  el.className = 'tick-anim';
+  el.innerHTML = `<svg viewBox="0 0 100 100"><path d="M20 55 L42 75 L82 25"/></svg>`;
+  document.body.appendChild(el);
+  setTimeout(()=>{ el.remove(); cb(); }, 650);
+}
+
+/* ============ SHEET SCREEN ============ */
+function openSheet(){
+  state.screen = 'sheet';
+  render();
+}
+
+function collectQuestionColumns(){
+  const cols = [];
+  state.papersMeta.forEach(p=>{
+    if(p.marks && Array.isArray(p.marks.questions)){
+      p.marks.questions.forEach(q=>{
+        const key = (q.number || '').trim() || '?';
+        if(!cols.includes(key)) cols.push(key);
+      });
+    }
+  });
+  cols.sort((a,b)=> a.localeCompare(b, undefined, {numeric:true}));
+  return cols;
+}
+
+function renderSheetScreen(){
+  const cols = collectQuestionColumns();
+  const meta = state.papersMeta;
+  return `
+    <div class="topbar">
+      <div class="iconbtn" onclick="backToSessionDetail()">${icon('back')}</div>
+      <h1>Spreadsheet</h1>
+    </div>
+    <main>
+      ${meta.length===0 ? `<div class="empty"><div class="big">Nothing to show yet</div><p>Confirm marks on at least one paper to see the sheet.</p></div>` : `
+      <div class="sheet-scroll">
+        <table class="sheet">
+          <thead>
+            <tr>
+              <th class="student">Student</th>
+              ${cols.map(c=>`<th>Q${escapeHtml(c)}</th>`).join('')}
+              <th>Total</th>
+              <th>Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${meta.map((p,pi)=>{
+              const qmap = {};
+              (p.marks && p.marks.questions ? p.marks.questions : []).forEach(q=>{ qmap[(q.number||'').trim()||'?'] = q; });
+              return `<tr>
+                <td class="student"><input value="${escapeHtml(p.studentName||('Paper '+(pi+1)))}" oninput="editStudentName(${pi}, this.value)"></td>
+                ${cols.map(c=>{
+                  const q = qmap[c];
+                  return `<td><input type="number" step="any" value="${q && q.awarded!=null ? q.awarded : ''}" oninput="editQuestionMark(${pi}, '${c.replace(/'/g,"\\'")}', this.value)"></td>`;
+                }).join('')}
+                <td class="tot-cell">${p.marks && p.marks.total && p.marks.total.awarded!=null ? p.marks.total.awarded : '—'}${p.marks && p.marks.total && p.marks.total.outOf!=null ? ('/'+p.marks.total.outOf) : ''}</td>
+                <td>${p.confirmed ? '<span class="badge done">Done</span>' : '<span class="badge pending">Pending</span>'}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`}
+      <div class="row" style="margin-top:16px;">
+        <button class="btn btn-dark" onclick="exportXlsx()">${icon('download')} Export .xlsx</button>
+        <button class="btn btn-outline" onclick="exportCsv()">Export .csv</button>
+      </div>
+      <button class="btn btn-outline" style="margin-top:10px;" onclick="exportPhotosZip()">${icon('zip')} Export photos (.zip)</button>
+      <p class="note">The zip contains two folders — Unmarked and Marked — with photos numbered in the order they were captured.</p>
+    </main>`;
+}
+
+async function editStudentName(idx, value){
+  state.papersMeta[idx].studentName = value;
+  await savePapersMeta(state.sessionId, state.papersMeta);
+  const paperId = state.paperIndex[idx];
+  const full = await loadPaperFull(state.sessionId, paperId);
+  if(full){ full.studentName = value; await savePaperFull(state.sessionId, paperId, full); }
+}
+
+async function editQuestionMark(idx, qnum, value){
+  const p = state.papersMeta[idx];
+  if(!p.marks) p.marks = { questions:[], total:{awarded:null,outOf:null} };
+  if(!Array.isArray(p.marks.questions)) p.marks.questions = [];
+  let q = p.marks.questions.find(q=> (q.number||'').trim() === qnum);
+  if(!q){ q = { number:qnum, awarded:null, outOf:null }; p.marks.questions.push(q); }
+  q.awarded = value === '' ? null : parseFloat(value);
+  await savePapersMeta(state.sessionId, state.papersMeta);
+  const paperId = state.paperIndex[idx];
+  const full = await loadPaperFull(state.sessionId, paperId);
+  if(full){ full.marks = p.marks; await savePaperFull(state.sessionId, paperId, full); }
+  render();
+}
+
+function buildSheetRows(){
+  const cols = collectQuestionColumns();
+  const header = ['Student', ...cols.map(c=>'Q'+c), 'Total Awarded', 'Total Out Of', 'Status'];
+  const rows = [header];
+  state.papersMeta.forEach((p,pi)=>{
+    const qmap = {};
+    (p.marks && p.marks.questions ? p.marks.questions : []).forEach(q=>{ qmap[(q.number||'').trim()||'?'] = q; });
+    const row = [p.studentName || ('Paper '+(pi+1))];
+    cols.forEach(c=>{ const q = qmap[c]; row.push(q && q.awarded!=null ? q.awarded : ''); });
+    row.push(p.marks && p.marks.total && p.marks.total.awarded!=null ? p.marks.total.awarded : '');
+    row.push(p.marks && p.marks.total && p.marks.total.outOf!=null ? p.marks.total.outOf : '');
+    row.push(p.confirmed ? 'Confirmed' : 'Pending');
+    rows.push(row);
+  });
+  return rows;
+}
+
+function exportXlsx(){
+  const session = state.sessions.find(s=>s.id===state.sessionId);
+  const rows = buildSheetRows();
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Marks');
+  const wbout = XLSX.write(wb, {bookType:'xlsx', type:'array'});
+  downloadBlob(new Blob([wbout], {type:'application/octet-stream'}), (session? session.name.replace(/[^a-z0-9]+/gi,'_') : 'marks') + '_marks.xlsx');
+}
+
+function exportCsv(){
+  const session = state.sessions.find(s=>s.id===state.sessionId);
+  const rows = buildSheetRows();
+  const csv = rows.map(r=> r.map(cell=>{
+    const s = String(cell ?? '');
+    return /[",\\n]/.test(s) ? '"'+s.replace(/"/g,'""')+'"' : s;
+  }).join(',')).join('\\n');
+  downloadBlob(new Blob([csv], {type:'text/csv'}), (session? session.name.replace(/[^a-z0-9]+/gi,'_') : 'marks') + '_marks.csv');
+}
+
+async function exportPhotosZip(){
+  const session = state.sessions.find(s=>s.id===state.sessionId);
+  const zip = new JSZip();
+  const unmarkedFolder = zip.folder('Unmarked');
+  const markedFolder = zip.folder('Marked');
+  for(let i=0;i<state.paperIndex.length;i++){
+    const pid = state.paperIndex[i];
+    const full = await loadPaperFull(state.sessionId, pid);
+    if(!full) continue;
+    const num = String(i+1).padStart(3,'0');
+    const safeName = (full.studentName || 'paper').replace(/[^a-z0-9]+/gi,'_').slice(0,30);
+    if(full.unmarkedImg){
+      unmarkedFolder.file(`unmarked_${num}_${safeName}.jpg`, full.unmarkedImg.split(',')[1], {base64:true});
+    }
+    if(full.markedImg){
+      markedFolder.file(`marked_${num}_${safeName}.jpg`, full.markedImg.split(',')[1], {base64:true});
+    }
+  }
+  const blob = await zip.generateAsync({type:'blob'});
+  downloadBlob(blob, (session? session.name.replace(/[^a-z0-9]+/gi,'_') : 'session') + '_photos.zip');
+}
+
+/* ============ MISC ============ */
+function attachDynamicHandlers(){ /* using inline handlers; reserved for future use */ }
+
+window.addEventListener('beforeunload', ()=>{ stopCameraStream(); });
+
+if('serviceWorker' in navigator){
+  window.addEventListener('load', ()=>{
+    navigator.serviceWorker.register('sw.js').catch((e)=>console.warn('SW registration failed', e));
+  });
+}
+
+init();
+</script>
+</body>
+</html>
